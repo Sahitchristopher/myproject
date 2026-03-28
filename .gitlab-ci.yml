@@ -1,0 +1,51 @@
+stages:
+  - build
+  - push
+  - deploy
+
+variables:
+  DOCKER_TLS_CERTDIR: ""
+
+# -----------------------
+# BUILD STAGE
+# -----------------------
+build:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  script:
+    - docker build -t $DOCKER_USER/backend:latest ./backend
+    - docker build -t $DOCKER_USER/frontend:latest ./frontend
+
+# -----------------------
+# PUSH STAGE
+# -----------------------
+push:
+  stage: push
+  image: docker:latest
+  services:
+    - docker:dind
+  script:
+    - docker login -u $DOCKER_USER -p $DOCKER_PASS
+    - docker push $DOCKER_USER/backend:latest
+    - docker push $DOCKER_USER/frontend:latest
+
+# -----------------------
+# DEPLOY STAGE
+# -----------------------
+deploy:
+  stage: deploy
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache openssh
+  script:
+    - echo "$SSH_PRIVATE_KEY" > key.pem
+    - chmod 600 key.pem
+    - ssh -o StrictHostKeyChecking=no -i key.pem ubuntu@$EC2_IP "
+        cd fullstack-devops-app &&
+        docker-compose pull &&
+        docker-compose up -d
+      "
+  only:
+    - main
